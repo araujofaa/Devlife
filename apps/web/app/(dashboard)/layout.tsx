@@ -21,8 +21,34 @@ export default function DashboardLayout({
 
   if (!mounted) return null;
 
-  const pageTitle = pathname.split('/').filter(Boolean).pop() || 'Dashboard';
-  const formattedTitle = pageTitle.charAt(0).toUpperCase() + pageTitle.slice(1);
+  // 🆕 Lógica corrigida para gerar o título do Header
+  const getPageTitle = (path: string) => {
+    // Se for a página de um projeto específico (/projects/ID)
+    if (path.startsWith('/projects/') && path !== '/projects') {
+      return 'Detalhes do Projeto'; 
+    }
+
+    // Pega o último segmento da URL (ex: 'tasks', 'notes', 'projects')
+    const segment = path.split('/').filter(Boolean).pop() || 'dashboard';
+    
+    // Dicionário com os nomes bonitos para as rotas conhecidas
+    const titles: Record<string, string> = {
+      dashboard: 'Dashboard',
+      tasks: 'Tarefas',
+      notes: 'Notas',
+      projects: 'Projetos',
+      calendar: 'Calendário',
+      categories: 'Áreas de Atuação',
+      reports: 'Relatórios',
+      profile: 'Perfil',
+      settings: 'Configurações',
+    };
+
+    // Retorna o nome do dicionário ou capitaliza a primeira letra se não achar
+    return titles[segment] || segment.charAt(0).toUpperCase() + segment.slice(1);
+  };
+
+  const formattedTitle = getPageTitle(pathname);
 
   return (
     <div className="flex min-h-screen bg-gray-50 dark:bg-gray-900">
@@ -30,11 +56,11 @@ export default function DashboardLayout({
         <Sidebar />
       </div>
 
-      <div className="flex-1 lg:ml-64">
-        <header className="lg:hidden sticky top-0 z-30 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 py-3 flex items-center justify-between">
+      <div className="flex-1 lg:ml-48">
+        <header className="lg:hidden sticky top-0 z-30 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 py-2 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <MobileMenu />
-            <span className="text-lg font-semibold text-gray-900 dark:text-white">
+            <span className="text-base font-semibold text-gray-900 dark:text-white">
               {formattedTitle}
             </span>
           </div>
@@ -44,8 +70,9 @@ export default function DashboardLayout({
           </div>
         </header>
 
-        <div className="hidden lg:flex sticky top-0 z-30 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 px-8 py-4 items-center justify-between">
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+        {/* Cabeçalho Desktop */}
+        <div className="hidden lg:flex sticky top-0 z-30 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 px-6 py-3 items-center justify-between">
+          <h1 className="text-lg font-semibold text-gray-900 dark:text-white">
             {formattedTitle}
           </h1>
           <div className="flex items-center gap-4">
@@ -56,10 +83,10 @@ export default function DashboardLayout({
 
         <motion.main
           key={pathname}
-          initial={{ opacity: 0, y: 10 }}
+          initial={{ opacity: 0, y: 5 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, ease: 'easeOut' }}
-          className="p-4 md:p-6 lg:p-8"
+          transition={{ duration: 0.2, ease: 'easeOut' }}
+          className="p-4 md:p-5"
         >
           {children}
         </motion.main>

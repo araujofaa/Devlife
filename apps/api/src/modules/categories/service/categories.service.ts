@@ -20,6 +20,11 @@ export const categoriesService = {
     return category;
   },
 
+  // 🆕 NOVO MÉTODO: Buscar estatísticas agrupadas (Otimização de contagem)
+  async getStats(userId: string) {
+    return categoriesRepository.getStats(userId);
+  },
+
   async update(userId: string, id: string, data: CategoryUpdateInput) {
     await categoriesRepository.findById(id, userId);
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const taskCreateSchema = z.object({
+const baseTaskSchema = z.object({
   title: z.string().min(1, 'Título é obrigatório'),
   description: z.string().optional().nullable(),
   priority: z.enum(['low', 'medium', 'high']).default('medium'),
@@ -13,7 +13,19 @@ export const taskCreateSchema = z.object({
   categoryIds: z.array(z.string()).optional(),
 });
 
-export const taskUpdateSchema = taskCreateSchema.partial();
+// 🆕 Adiciona validação de data na criação
+export const taskCreateSchema = baseTaskSchema.refine((data) => {
+  if (data.start_date && data.due_date) {
+    return new Date(data.start_date) <= new Date(data.due_date);
+  }
+  return true;
+}, {
+  message: 'A data de vencimento não pode ser anterior à data de início.',
+  path: ['due_date'],
+});
+
+// 🆕 Mantém o partial(), mas a validação de data ocorrerá no service
+export const taskUpdateSchema = baseTaskSchema.partial();
 
 export const taskFiltersSchema = z.object({
   page: z.string().transform(Number).default('1'),
@@ -72,7 +84,7 @@ export const importPayloadSchema = z.object({
   ),
 });
 
-// 🆕 TIPOS EXPORTADOS (para o tasks.service.ts usar)
+// Tipos exportados
 export type TaskCreateInput = z.infer<typeof taskCreateSchema>;
 export type TaskUpdateInput = z.infer<typeof taskUpdateSchema>;
 export type TaskFilters = z.infer<typeof taskFiltersSchema>;

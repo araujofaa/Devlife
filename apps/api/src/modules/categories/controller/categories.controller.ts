@@ -31,6 +31,20 @@ export const categoriesController = {
     }
   },
 
+  // 🆕 NOVO MÉTODO: Buscar estatísticas agrupadas
+  async getStats(request: AuthRequest, reply: FastifyReply) {
+    try {
+      const userId = request.user!.id;
+      const stats = await categoriesService.getStats(userId);
+      return reply.send({ success: true, data: stats });
+    } catch (err: any) {
+      return reply.status(500).send({
+        success: false,
+        error: { code: 'STATS_ERROR', message: err.message },
+      });
+    }
+  },
+
   async getById(request: AuthRequest, reply: FastifyReply) {
     try {
       const userId = request.user!.id;

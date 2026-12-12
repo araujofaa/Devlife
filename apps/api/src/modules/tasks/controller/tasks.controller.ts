@@ -47,7 +47,11 @@ export const tasksController = {
     try {
       const userId = request.user!.id;
       const filters = taskFiltersSchema.parse(request.query);
-      const result = await tasksService.list(userId, filters);
+      
+      // 🆕 Agora usamos include_assigned para trazer as tarefas do projeto atribuídas ao usuário
+      const include_assigned = (request.query as any).include_assigned !== 'false';
+
+      const result = await tasksService.list(userId, { ...filters, include_assigned });
       return reply.send({ success: true, data: result });
     } catch (err: any) {
       return reply.status(400).send({
@@ -135,7 +139,6 @@ export const tasksController = {
   async getCounts(request: AuthRequest, reply: FastifyReply) {
     try {
       const userId = request.user!.id;
-      // 🆕 Agora retorna a contagem exata de 'in_progress'
       const counts = await tasksRepository.getCounts(userId);
       return reply.send({ success: true, data: counts });
     } catch (err: any) {
@@ -222,7 +225,6 @@ export const tasksController = {
 
       const updateData: any = { ...data };
 
-      // Gerencia completed_at
       if (typeof data.completed === 'boolean') {
         if (data.completed === true && !current.completed) {
           updateData.completed_at = new Date();
@@ -376,9 +378,7 @@ export const tasksController = {
               where: {
                 user_id: userId,
                 title: taskData.title,
-                due_date: taskData.due_date
-                  ? new Date(taskData.due_date)
-                  : null,
+                due_date: taskData.due_date ? new Date(taskData.due_date) : null,
                 deleted_at: null,
               },
             });
@@ -426,9 +426,7 @@ export const tasksController = {
               due_date: taskData.due_date ? new Date(taskData.due_date) : null,
               recurrence_type: taskData.recurrence_type || null,
               recurrence_interval: taskData.recurrence_interval || null,
-              recurrence_end_date: taskData.recurrence_end_date
-                ? new Date(taskData.recurrence_end_date)
-                : null,
+              recurrence_end_date: taskData.recurrence_end_date ? new Date(taskData.recurrence_end_date) : null,
               categories: {
                 create: categoryIds.map((cid) => ({ category_id: cid })),
               },
@@ -436,8 +434,7 @@ export const tasksController = {
                 create: (taskData.subtasks || []).map((s, idx) => ({
                   title: s.title,
                   completed: options.preserve_completed ? s.completed : false,
-                  completed_at:
-                    options.preserve_completed && s.completed ? new Date() : null,
+                  completed_at: options.preserve_completed && s.completed ? new Date() : null,
                   due_date: s.due_date ? new Date(s.due_date) : null,
                   order: s.order ?? idx,
                 })),

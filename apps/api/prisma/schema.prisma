@@ -32,11 +32,15 @@ model User {
   reminder_offset_hours Int? @default(24)
   
   pushSubscriptions    PushSubscription[]
-  devices              UserDevice[]        // 🆕 ADICIONADO AQUI
+  devices              UserDevice[]        
   
   emailVerifications    EmailVerificationToken[]
   passwordResets     PasswordResetToken[]
   
+  checklistTemplates ChecklistTemplate[]
+  projects           Project[] // Projetos que ele é dono
+  projectMemberships ProjectMember[] // 🆕 Projetos onde ele é membro
+
   @@map("users")
 }
 
@@ -45,7 +49,7 @@ model UserDevice {
   user_id    String
   user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
   push_token String   @unique
-  platform   String   // 'ios' | 'android'
+  platform   String   
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
@@ -83,9 +87,10 @@ model Task {
   description String?   @db.Text
   priority    String    @default("medium")
   status      String    @default("pending")
-  start_date  DateTime? // 🆕 Adicione esta linha
+  start_date  DateTime? 
   due_date    DateTime?
-  reminder_sent Boolean   @default(false) // 🆕 Adicione isso
+  order       Int       @default(0) 
+  reminder_sent Boolean   @default(false) 
   created_at  DateTime  @default(now())
   updated_at  DateTime  @updatedAt
   deleted_at DateTime?
@@ -95,6 +100,14 @@ model Task {
   recurrence_end_date  DateTime?
   recurrence_parent_id String?
 
+  project_id String?
+  project    Project?      @relation(fields: [project_id], references: [id], onDelete: SetNull)
+  phase_id   String?
+  phase      ProjectPhase? @relation(fields: [phase_id], references: [id], onDelete: SetNull)
+  
+  assignee_id String?
+  assignee    ProjectMember? @relation("TaskAssignee", fields: [assignee_id], references: [id], onDelete: SetNull)
+
   subtasks    Subtask[]
   attachments Attachment[]
   categories TaskCategory[]
@@ -103,6 +116,8 @@ model Task {
   @@index([priority])
   @@index([status])
   @@index([due_date])
+  @@index([project_id])
+  @@index([phase_id])
   @@map("tasks")
 }
 
@@ -143,7 +158,7 @@ model PushSubscription {
   endpoint  String?  @unique
   p256dh    String?
   auth      String?
-  expo_token String?  @unique // Para Mobile (Expo)
+  expo_token String?  @unique 
   created_at DateTime @default(now())
 
   @@index([user_id])
@@ -158,7 +173,7 @@ model Subtask {
   completed   Boolean  @default(false)
   completed_at DateTime?
   due_date     DateTime?
-  reminder_sent Boolean   @default(false) // 🆕 Adicione isso
+  reminder_sent Boolean   @default(false) 
   order      Int      @default(0)
   created_at  DateTime @default(now())
   updated_at  DateTime @updatedAt
@@ -224,6 +239,8 @@ model Category {
 
   tasks      TaskCategory[]
   notes      NoteCategory[]
+  projects   Project[]         
+  checklistTemplates ChecklistTemplate[]
 
   @@unique([user_id, name])
   @@index([user_id])
@@ -248,4 +265,139 @@ model NoteCategory {
 
   @@id([note_id, category_id])
   @@map("note_categories")
+}
+
+model ChecklistTemplate {
+  id          String   @id @default(cuid())
+  user_id     String
+  user        User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  category_id String
+  category    Category @relation(fields: [category_id], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  items       ChecklistTemplateItem[]
+
+  @@index([user_id])
+  @@index([category_id])
+  @@map("checklist_templates")
+}
+
+model ChecklistTemplateItem {
+  id          String   @id @default(cuid())
+  template_id String
+  template    ChecklistTemplate @relation(fields: [template_id], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  priority    String   @default("medium")
+  order       Int      @default(0)
+
+  subtasks    ChecklistTemplateSubtask[]
+
+  @@index([template_id])
+  @@map("checklist_template_items")
+}
+
+model ChecklistTemplateSubtask {
+  id        String   @id @default(cuid())
+  item_id   String
+  item      ChecklistTemplateItem @relation(fields: [item_id], references: [id], onDelete: Cascade)
+  title     String
+  order     Int      @default(0)
+
+  @@index([item_id])
+  @@map("checklist_template_subtasks")
+}
+
+model Project {
+  id          String    @id @default(cuid())
+  user_id     String
+  user        User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  category_id String?
+  category    Category? @relation(fields: [category_id], references: [id], onDelete: SetNull)
+  name        String
+  description String?   @db.Text
+  status      String    @default("active") 
+  start_date  DateTime?
+  due_date    DateTime?
+  reminder_sent Boolean @default(false)
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  deleted_at  DateTime?
+
+  phases      ProjectPhase[]
+  tasks       Task[]
+  milestones  Milestone[] 
+  risks       Risk[]      
+  members     ProjectMember[] 
+
+  @@index([user_id])
+  @@index([category_id])
+  @@index([status])
+  @@map("projects")
+}
+
+model ProjectPhase {
+  id           String    @id @default(cuid())
+  project_id   String
+  project      Project   @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  type         String
+  status       String    @default("not_started") 
+  started_at   DateTime?
+  completed_at DateTime?
+
+  tasks Task[]
+
+  @@unique([project_id, type])
+  @@index([project_id])
+  @@map("project_phases")
+}
+
+model Milestone {
+  id         String   @id @default(cuid())
+  project_id String
+  project    Project  @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  title      String
+  date       DateTime
+  reached    Boolean  @default(false)
+  reminder_sent Boolean @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([project_id])
+  @@map("milestones")
+}
+
+model Risk {
+  id          String   @id @default(cuid())
+  project_id  String
+  project     Project  @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  description String
+  impact      String   @default("medium") 
+  mitigation  String?  @db.Text
+  status      String   @default("open") 
+  created_at  DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([project_id])
+  @@map("risks")
+}
+
+model ProjectMember {
+  id         String   @id @default(cuid())
+  project_id String
+  project    Project  @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  
+  user_id    String
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade) // 🆕 Link com o User
+  role       String?
+  created_at DateTime @default(now())
+
+  tasks      Task[]   @relation("TaskAssignee")
+
+  @@index([project_id])
+  @@index([user_id])
+  @@map("project_members")
 }

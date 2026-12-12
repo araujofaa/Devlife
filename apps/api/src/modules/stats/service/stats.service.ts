@@ -12,12 +12,15 @@ export const statsService = {
     // Período do mês atual
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
+    // 🆕 Filtro base para garantir que apenas tarefas avulsas sejam contadas
+    const taskBaseWhere = { user_id: userId, deleted_at: null, project_id: null };
+
     // ============================================
     // 1. Tarefas: concluídas vs pendentes
     // ============================================
     const [tasksDone, tasksPending] = await Promise.all([
-      prisma.task.count({ where: { user_id: userId, status: 'done' } }),
-      prisma.task.count({ where: { user_id: userId, status: 'pending' } }),
+      prisma.task.count({ where: { ...taskBaseWhere, status: 'done' } }),
+      prisma.task.count({ where: { ...taskBaseWhere, status: 'pending' } }),
     ]);
 
     // ============================================
@@ -25,7 +28,7 @@ export const statsService = {
     // ============================================
     const completedThisWeek = await prisma.task.findMany({
       where: {
-        user_id: userId,
+        ...taskBaseWhere,
         status: 'done',
         updated_at: { gte: sevenDaysAgo },
       },
@@ -34,7 +37,7 @@ export const statsService = {
 
     const createdThisWeek = await prisma.task.findMany({
       where: {
-        user_id: userId,
+        ...taskBaseWhere,
         created_at: { gte: sevenDaysAgo },
       },
       select: { created_at: true },
@@ -56,9 +59,9 @@ export const statsService = {
     // 3. Distribuição por prioridade
     // ============================================
     const [lowPriority, mediumPriority, highPriority] = await Promise.all([
-      prisma.task.count({ where: { user_id: userId, priority: 'low', status: 'pending' } }),
-      prisma.task.count({ where: { user_id: userId, priority: 'medium', status: 'pending' } }),
-      prisma.task.count({ where: { user_id: userId, priority: 'high', status: 'pending' } }),
+      prisma.task.count({ where: { ...taskBaseWhere, priority: 'low', status: 'pending' } }),
+      prisma.task.count({ where: { ...taskBaseWhere, priority: 'medium', status: 'pending' } }),
+      prisma.task.count({ where: { ...taskBaseWhere, priority: 'high', status: 'pending' } }),
     ]);
 
     const priorityDistribution = [
@@ -105,9 +108,9 @@ export const statsService = {
         total: tasksDone + tasksPending,
       },
       notes: {
-        total: await prisma.note.count({ where: { user_id: userId } }),
+        total: await prisma.note.count({ where: { user_id: userId, deleted_at: null } }),
         thisMonth: await prisma.note.count({
-          where: { user_id: userId, created_at: { gte: startOfMonth } },
+          where: { user_id: userId, deleted_at: null, created_at: { gte: startOfMonth } },
         }),
       },
       charts: {

@@ -19,6 +19,9 @@ import { statsRoutes } from './modules/stats/routes/stats.routes';
 import { attachmentsRoutes } from './modules/attachments/routes/attachments.routes';
 import { categoriesRoutes } from './modules/categories/routes/categories.routes';
 import { whatsappWebhookRoutes } from './modules/webhooks/whatsapp.routes';
+import { templatesRoutes } from './modules/templates/routes/templates.routes';
+import { projectsRoutes } from './modules/projects/routes/projects.routes';
+
 
 export async function buildApp(options: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const fastify = Fastify({
@@ -125,6 +128,8 @@ export async function buildApp(options: { logger?: boolean } = {}): Promise<Fast
   await fastify.register(attachmentsRoutes, { prefix: '/attachments' });
   await fastify.register(categoriesRoutes, { prefix: '/categories' });
   await fastify.register(whatsappWebhookRoutes);
+  await fastify.register(templatesRoutes, { prefix: '/templates' });
+  await fastify.register(projectsRoutes, { prefix: '/projects' });
 
   await fastify.get('/', async () => {
     return { success: true, data: { message: 'DevLife API' } };

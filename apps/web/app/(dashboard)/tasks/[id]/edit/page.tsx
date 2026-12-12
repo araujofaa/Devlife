@@ -14,7 +14,8 @@ import {
   PlusIcon, 
   TrashIcon, 
   ClockIcon,
-  PencilIcon
+  PencilIcon,
+  LockClosedIcon
 } from '@heroicons/react/24/outline';
 
 interface Subtask {
@@ -22,6 +23,13 @@ interface Subtask {
   title: string;
   completed: boolean;
   due_date?: string | null;
+}
+
+// 🆕 Helper para pegar a data/hora atual formatada para o input datetime-local
+function getLocalNowString() {
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  return now.toISOString().slice(0, 16);
 }
 
 function EditTaskContent() {
@@ -55,7 +63,7 @@ function EditTaskContent() {
   const subtaskRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const subtaskInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
-  // 🆕 QUERY: Buscar a tarefa
+  // QUERY: Buscar a tarefa
   const { data: task, isLoading, isError } = useQuery({
     queryKey: ['task', id],
     queryFn: async () => {
@@ -107,7 +115,7 @@ function EditTaskContent() {
     setForm((prev) => ({ ...prev, [name]: value }));
   };
 
-  // 🆕 MUTATION: Atualizar Tarefa Principal
+  // MUTATION: Atualizar Tarefa Principal
   const updateTaskMutation = useMutation({
     mutationFn: async (payload: any) => {
       const response = await apiClient.patch(`/tasks/${id}`, payload);
@@ -121,6 +129,7 @@ function EditTaskContent() {
       queryClient.invalidateQueries({ queryKey: ['calendarTasks'] });
       queryClient.invalidateQueries({ queryKey: ['dashboardStats'] });
       queryClient.invalidateQueries({ queryKey: ['task', id] });
+      queryClient.invalidateQueries({ queryKey: ['projects'] }); // 🆕 Atualiza também a tela de projetos
       
       toast.success('Tarefa atualizada!');
       router.push('/tasks');
@@ -135,11 +144,38 @@ function EditTaskContent() {
     e.preventDefault();
     setError('');
 
-    const payload = {
+    // 1. Validação: Data de Vencimento não pode ser menor que Data de Início
+    if (form.start_date && form.due_date) {
+      const start = new Date(form.start_date).getTime();
+      const due = new Date(form.due_date).getTime();
+      
+      if (due < start) {
+        setError('A data de vencimento não pode ser anterior à data de início.');
+        toast.error('A data de vencimento não pode ser anterior à data de início.');
+        return; // Bloqueia o envio
+      }
+    }
+
+    // 2. 🆕 Validação: Data de Início (se alterada) não pode ser no passado
+    const originalStartDate = task?.start_date ? apiDateToLocalInput(task.start_date) : '';
+    const isStartDateChanged = form.start_date !== originalStartDate;
+
+    if (isStartDateChanged && form.start_date) {
+      const start = new Date(form.start_date).getTime();
+      const now = new Date().getTime();
+      
+      // Tolerância de 1 minuto (60000ms) para evitar erros de fuso/processamento
+      if (start < now - 60000) {
+        setError('A data de início não pode ser menor que a data e hora atual.');
+        toast.error('A data de início não pode ser no passado.');
+        return;
+      }
+    }
+
+    const payload: any = {
       ...form,
       start_date: form.start_date ? localInputToApiDate(form.start_date) : null,
       due_date: form.due_date ? localInputToApiDate(form.due_date) : null,
-      categoryIds,
       recurrence_type: recurrence.type,
       recurrence_interval: recurrence.interval,
       recurrence_end_date: recurrence.endDate
@@ -147,10 +183,17 @@ function EditTaskContent() {
         : null,
     };
 
+    // 🆕 TRAVA DE SEGURANÇA: Só envia a categoria se NÃO for de projeto
+    if (!task?.project_id) {
+      payload.categoryIds = categoryIds;
+    } else if (JSON.stringify(categoryIds) !== JSON.stringify(task.categories?.map((tc: any) => tc.category.id) || [])) {
+      toast.error('A Área de Atuação não pode ser alterada aqui, ela é definida pelo projeto.');
+    }
+
     updateTaskMutation.mutate(payload);
   };
 
-  // 🆕 MUTATION: Atualizar Subtarefa (com Optimistic UI)
+  // MUTATION: Atualizar Subtarefa (com Optimistic UI)
   const updateSubtaskMutation = useMutation({
     mutationFn: ({ subtaskId, data }: { subtaskId: string, data: Partial<Subtask> }) =>
       apiClient.patch(`/tasks/${id}/subtasks/${subtaskId}`, data),
@@ -177,6 +220,7 @@ function EditTaskContent() {
       queryClient.invalidateQueries({ queryKey: ['task', id] });
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
       queryClient.invalidateQueries({ queryKey: ['calendarTasks'] });
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
     }
   });
 
@@ -184,7 +228,7 @@ function EditTaskContent() {
     updateSubtaskMutation.mutate({ subtaskId, data });
   };
 
-  // 🆕 MUTATION: Adicionar Subtarefa
+  // MUTATION: Adicionar Subtarefa
   const addSubtaskMutation = useMutation({
     mutationFn: (title: string) => apiClient.post(`/tasks/${id}/subtasks`, { title }),
     onSuccess: (response) => {
@@ -202,7 +246,7 @@ function EditTaskContent() {
     addSubtaskMutation.mutate(newSubtaskTitle);
   };
 
-  // 🆕 MUTATION: Excluir Subtarefa
+  // MUTATION: Excluir Subtarefa
   const deleteSubtaskMutation = useMutation({
     mutationFn: (subtaskId: string) => apiClient.delete(`/tasks/${id}/subtasks/${subtaskId}`),
     onSuccess: (_, subtaskId) => {
@@ -237,6 +281,10 @@ function EditTaskContent() {
       </div>
     );
   }
+
+  // 🆕 Verifica se a data de início foi alterada para aplicar o bloqueio visual no calendário
+  const originalStartDate = task?.start_date ? apiDateToLocalInput(task.start_date) : '';
+  const isStartDateChanged = form.start_date !== originalStartDate;
 
   return (
     <div className="p-6 max-w-2xl mx-auto">
@@ -318,6 +366,10 @@ function EditTaskContent() {
               name="start_date"
               value={form.start_date}
               onChange={handleChange}
+              // 🆕 Se a data for alterada, o calendário bloqueia datas/horas passadas.
+              // Se a data for a original (tarefa antiga), permite visualizar normalmente.
+              min={isStartDateChanged ? getLocalNowString() : undefined}
+              max={form.due_date || undefined}
               className="w-full border px-3 py-2 rounded dark:bg-gray-800 dark:border-gray-700 dark:text-white"
             />
           </div>
@@ -330,16 +382,28 @@ function EditTaskContent() {
               name="due_date"
               value={form.due_date}
               onChange={handleChange}
+              // Impede selecionar uma data de vencimento antes da data de início
+              min={form.start_date || undefined}
               className="w-full border px-3 py-2 rounded dark:bg-gray-800 dark:border-gray-700 dark:text-white"
             />
           </div>
         </div>
 
+        {/* 🆕 TRAVA VISUAL: Mostra o seletor apenas se não for de projeto */}
         <div>
           <label className="block text-sm font-medium mb-2 text-gray-700 dark:text-gray-300">
             Categorias
           </label>
-          <CategorySelector selectedIds={categoryIds} onChange={setCategoryIds} />
+          {task?.project_id ? (
+            <div className="flex items-start gap-2 p-3 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-lg text-blue-800 dark:text-blue-300 text-sm">
+              <LockClosedIcon className="w-5 h-5 shrink-0 mt-0.5" />
+              <p>
+                A Área de Atuação desta tarefa é gerenciada pelo projeto. Para alterá-la, vá até a página do projeto e mude a categoria por lá.
+              </p>
+            </div>
+          ) : (
+            <CategorySelector selectedIds={categoryIds} onChange={setCategoryIds} />
+          )}
         </div>
 
         <div>
